@@ -3,6 +3,7 @@
 import argparse
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -65,6 +66,10 @@ def main():
 
     try:
         download(args.file, Path(args.output), args.force)
+    except urllib.error.HTTPError as error:
+        print(f"CSWeb download failed: {error}", file=sys.stderr)
+        # no prebuilt binary for this platform
+        return 2 if error.code == 404 else 1
     except Exception as error:
         print(f"CSWeb download failed: {error}", file=sys.stderr)
         return 1
