@@ -431,7 +431,6 @@ jobs:
 
   release:
     needs: build
-    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -443,18 +442,30 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Determine release tag
+        id: release
+        shell: bash
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$BRANCH_NAME" == "master" ]]; then
+            TAG_NAME="continuous"
+          else
+            TAG_NAME="continuous-${BRANCH_NAME//\//-}"
+          fi
+
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+
       - name: Remove old release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
         run: |
           set -euo pipefail
-
-          TAG_NAME="continuous"
-          TAG_TITLE="Multi-Arch Prebuilt Libraries"
-          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-          echo "TAG_TITLE=$TAG_TITLE" >> "$GITHUB_ENV"
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release delete "$TAG_NAME" --yes --cleanup-tag
@@ -465,12 +476,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
         run: |
           set -euo pipefail
           ls -lah dist
 
-          gh release create "$TAG_NAME" \
-            --title "$TAG_TITLE"
+          TAG_TITLE="Multi-Arch Prebuilt Libraries"
 
           shopt -s nullglob
           files=(dist/*)
@@ -479,5 +490,8 @@ jobs:
             echo "No artifacts found!"
             exit 1
           fi
+
+          gh release create "$TAG_NAME" \
+            --title "$TAG_TITLE"
 
           gh release upload "$TAG_NAME" "${files[@]}" --clobber
