@@ -67,11 +67,11 @@ jobs:
           #   windows: true
 
           # Linux x86
-          # - os: ubuntu-latest
-          #   target: i686-unknown-linux-gnu
-          #   buildos: ""
-          #   buildarch: ""
-          #   linux32: true
+          - os: ubuntu-24.04
+            target: i686-unknown-linux-gnu
+            buildos: ""
+            buildarch: ""
+            linux32: true
 
           # Android x86
           # - os: ubuntu-latest
@@ -87,7 +87,6 @@ jobs:
     continue-on-error: >-
       ${{
         matrix.target == 'i686-pc-windows-msvc' ||
-        matrix.target == 'i686-unknown-linux-gnu' ||
         matrix.target == 'i686-linux-android'
       }}
 
@@ -105,13 +104,68 @@ jobs:
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux' && !matrix.android
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            pkg-config \
-            libfontconfig1-dev \
-            ${{ matrix.linux32 && 'gcc-multilib' || '' }}
+          set -euo pipefail
+
+          if [[ "${{ matrix.linux32 }}" == "true" ]]; then
+            sudo dpkg --add-architecture i386
+            sudo apt-get update
+
+            sudo apt-get install -y \
+              gcc-multilib \
+              g++-multilib \
+              libc6-dev-i386 \
+              binutils-i686-linux-gnu \
+              libfontconfig1-dev:i386 \
+              pkg-config \
+              llvm-19 \
+              clang-19 \
+              libclang-19-dev
+
+            sudo ln -sf /usr/bin/i686-linux-gnu-ar /usr/local/bin/i686-unknown-linux-gnu-ar
+            sudo ln -sf /usr/bin/i686-linux-gnu-ranlib /usr/local/bin/i686-unknown-linux-gnu-ranlib
+            sudo ln -sf /usr/bin/i686-linux-gnu-strip /usr/local/bin/i686-unknown-linux-gnu-strip
+            sudo ln -sf /usr/bin/i686-linux-gnu-objdump /usr/local/bin/i686-unknown-linux-gnu-objdump
+            sudo ln -sf /usr/bin/i686-linux-gnu-objcopy /usr/local/bin/i686-unknown-linux-gnu-objcopy
+            sudo ln -sf /usr/bin/i686-linux-gnu-nm /usr/local/bin/i686-unknown-linux-gnu-nm
+            sudo ln -sf /usr/bin/i686-linux-gnu-as /usr/local/bin/i686-unknown-linux-gnu-as
+            sudo ln -sf /usr/bin/i686-linux-gnu-ld /usr/local/bin/i686-unknown-linux-gnu-ld
+          else
+            sudo apt-get update
+
+            sudo apt-get install -y \
+              build-essential \
+              pkg-config \
+              libfontconfig1-dev
+          fi
+
+      - name: Configure Linux i686
+        if: matrix.linux32
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "CC_i686_unknown_linux_gnu=gcc" >> "$GITHUB_ENV"
+          echo "CXX_i686_unknown_linux_gnu=g++" >> "$GITHUB_ENV"
+          echo "CFLAGS_i686_unknown_linux_gnu=-m32" >> "$GITHUB_ENV"
+          echo "CXXFLAGS_i686_unknown_linux_gnu=-m32" >> "$GITHUB_ENV"
+
+          echo "PKG_CONFIG_ALLOW_CROSS=1" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> "$GITHUB_ENV"
+
+          echo "BUILD_MOZJS_FROM_SOURCE=1" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=/usr/lib/llvm-19/lib" >> "$GITHUB_ENV"
+          echo "/usr/lib/llvm-19/bin" >> "$GITHUB_PATH"
+
+          export PATH="/usr/lib/llvm-19/bin:$PATH"
+
+          gcc -m32 -v
+          clang-19 --version
+          llvm-objdump --version
+
+          echo 'int main() { return 0; }' | gcc -m32 -x c - -o /tmp/test32
+          file /tmp/test32
 
       - name: Enable Windows long paths
         if: matrix.windows
