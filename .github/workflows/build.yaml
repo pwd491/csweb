@@ -60,11 +60,12 @@ jobs:
             ndk_triple: arm-linux-androideabi
 
           # Windows x86
-          # - os: windows-latest
-          #   target: i686-pc-windows-msvc
-          #   buildos: ""
-          #   buildarch: ""
-          #   windows: true
+          - os: windows-latest
+            target: i686-pc-windows-msvc
+            buildos: ""
+            buildarch: ""
+            windows: true
+            windows32: true
 
           # Linux x86
           - os: ubuntu-24.04
@@ -86,7 +87,6 @@ jobs:
 
     continue-on-error: >-
       ${{
-        matrix.target == 'i686-pc-windows-msvc' ||
         matrix.target == 'i686-linux-android'
       }}
 
@@ -101,6 +101,38 @@ jobs:
         with:
           toolchain: "1.99.1"
           targets: ${{ matrix.target }}
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+
+      - name: Setup NASM
+        if: matrix.windows32
+        uses: ilammy/setup-nasm@v1
+
+      - name: Setup Mozilla Build Tools 4.0
+        if: matrix.windows32
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $url = "https://github.com/servo/servo-build-deps/releases/download/msvc-deps/moztools-4.0.zip"
+          $archive = "$env:RUNNER_TEMP\moztools-4.0.zip"
+          $destination = "$env:RUNNER_TEMP\moztools-4.0"
+
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $destination -Force
+
+          $moztools = Join-Path $destination "moztools-4.0"
+
+          if (!(Test-Path $moztools)) {
+            throw "moztools-4.0 directory not found"
+          }
+
+          "MOZTOOLS_PATH=$moztools" >> $env:GITHUB_ENV
+          "$moztools\bin" >> $env:GITHUB_PATH
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux' && !matrix.android
@@ -173,6 +205,73 @@ jobs:
         run: |
           git config --global core.longpaths true
           echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+
+      - name: Configure MSVC x86 environment
+        if: matrix.windows32
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+
+          $vs = & $vswhere `
+            -latest `
+            -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+
+          if (!$vs) {
+            throw "Visual Studio with MSVC x86/x64 tools not found"
+          }
+
+          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvarsall.bat"
+
+          if (!(Test-Path $vcvars)) {
+            throw "vcvarsall.bat not found: $vcvars"
+          }
+
+          # Initialize MSVC x86 environment
+          $envDump = & cmd.exe /c "`"$vcvars`" x86 >nul && set"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to initialize MSVC x86 environment"
+          }
+
+          # Import environment variables from vcvarsall.bat
+          foreach ($line in $envDump) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              $name = $matches[1]
+              $value = $matches[2]
+
+              Set-Item -Path "Env:$name" -Value $value
+              "$name=$value" >> $env:GITHUB_ENV
+            }
+          }
+
+          # Use the real MSVC x86 linker explicitly.
+          # This avoids Git Bash resolving its own link.exe.
+          $msvcLink = Join-Path $env:VCToolsInstallDir "bin\Hostx64\x86"
+          $msvcLinkExe = Join-Path $msvcLink "link.exe"
+
+          if (!(Test-Path $msvcLinkExe)) {
+            throw "MSVC linker not found: $msvcLinkExe"
+          }
+
+          "CARGO_TARGET_I686_PC_WINDOWS_MSVC_LINKER=$msvcLinkExe" >> $env:GITHUB_ENV
+          "$msvcLink" >> $env:GITHUB_PATH
+
+          # Visual Studio LLVM tools, including libclang for bindgen
+          $llvm = Join-Path $vs "VC\Tools\Llvm\x64\bin"
+
+          if (!(Test-Path (Join-Path $llvm "libclang.dll"))) {
+            throw "Visual Studio LLVM not found: $llvm"
+          }
+
+          "LIBCLANG_PATH=$llvm" >> $env:GITHUB_ENV
+          "$llvm" >> $env:GITHUB_PATH
+
+          # Python and Mozilla JS build configuration
+          "PYTHON=$((Get-Command python).Source)" >> $env:GITHUB_ENV
+          "PYTHON3=$((Get-Command python).Source)" >> $env:GITHUB_ENV
+          "BUILD_MOZJS_FROM_SOURCE=1" >> $env:GITHUB_ENV
 
       # ---------- Android ----------
       - name: Install cargo-ndk
