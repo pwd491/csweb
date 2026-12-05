@@ -101,6 +101,14 @@ jobs:
         with:
           toolchain: "1.99.1"
           targets: ${{ matrix.target }}
+      
+      - name: Cache Rust project
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust -> rust/target
+          shared-key: ${{ matrix.target }}
+          cache-on-failure: true
 
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
