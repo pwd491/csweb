@@ -65,7 +65,17 @@ pub(crate) enum Cmd {
         id: u64,
         visible: bool,
     },
+    Load {
+        id: u64,
+        url: Url,
+    },
     Reload {
+        id: u64,
+    },
+    GoBack {
+        id: u64,
+    },
+    GoForward {
         id: u64,
     },
     Resize {
@@ -73,15 +83,9 @@ pub(crate) enum Cmd {
         width: u32,
         height: u32,
     },
-    Load {
+    HiDPIScale {
         id: u64,
-        url: Url,
-    },
-    GoBack {
-        id: u64,
-    },
-    GoForward {
-        id: u64,
+        scale: f32,
     },
     MouseMove {
         id: u64,
@@ -108,9 +112,5 @@ pub(crate) enum Cmd {
         codepoint: u32,
         special: i32,
         mods: u32,
-    },
-    HiDPIScale {
-        id: u64,
-        scale: f32,
     },
 }

@@ -147,19 +147,24 @@ impl Worker {
                     }
                 }
             }
+            Cmd::Load { id, url } => {
+                if let Some(v) = self.views.get(&id) {
+                    v.webview.load(url);
+                }
+            }
             Cmd::Reload { id } => {
                 if let Some(v) = self.views.get(&id) {
                     v.webview.reload();
                 }
             }
-            Cmd::HiDPIScale { id, scale } => {
+            Cmd::GoBack { id } => {
                 if let Some(v) = self.views.get(&id) {
-                    let _ = v.context.make_current();
-                    let mut factor = v.webview.hidpi_scale_factor();
-                    factor.0 = scale; // euclid::Scale is a tuple struct
-                    v.webview.set_hidpi_scale_factor(factor);
-                    v.delegate.frame_ready.set(true);
-                    log::info!("view {id} hidpi scale {scale}");
+                    v.webview.go_back();
+                }
+            }
+            Cmd::GoForward { id } => {
+                if let Some(v) = self.views.get(&id) {
+                    v.webview.go_forward();
                 }
             }
             Cmd::Resize { id, width, height } => {
@@ -171,19 +176,14 @@ impl Worker {
                     log::info!("view {id} resized to {width}x{height}");
                 }
             }
-            Cmd::Load { id, url } => {
+            Cmd::HiDPIScale { id, scale } => {
                 if let Some(v) = self.views.get(&id) {
-                    v.webview.load(url);
-                }
-            }
-            Cmd::GoBack { id } => {
-                if let Some(v) = self.views.get(&id) {
-                    v.webview.go_back();
-                }
-            }
-            Cmd::GoForward { id } => {
-                if let Some(v) = self.views.get(&id) {
-                    v.webview.go_forward();
+                    let _ = v.context.make_current();
+                    let mut factor = v.webview.hidpi_scale_factor();
+                    factor.0 = scale; // euclid::Scale is a tuple struct
+                    v.webview.set_hidpi_scale_factor(factor);
+                    v.delegate.frame_ready.set(true);
+                    log::info!("view {id} hidpi scale {scale}");
                 }
             }
             Cmd::MouseMove { id, x, y } => {
