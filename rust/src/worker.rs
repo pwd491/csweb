@@ -159,12 +159,12 @@ impl Worker {
             }
             Cmd::GoBack { id } => {
                 if let Some(v) = self.views.get(&id) {
-                    v.webview.go_back();
+                    v.webview.go_back(1);
                 }
             }
             Cmd::GoForward { id } => {
                 if let Some(v) = self.views.get(&id) {
-                    v.webview.go_forward();
+                    v.webview.go_forward(1);
                 }
             }
             Cmd::Resize { id, width, height } => {
