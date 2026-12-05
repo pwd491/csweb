@@ -60,18 +60,19 @@ jobs:
             ndk_triple: arm-linux-androideabi
 
           # Windows x86
-          # - os: windows-latest
-          #   target: i686-pc-windows-msvc
-          #   buildos: ""
-          #   buildarch: ""
-          #   windows: true
+          - os: windows-latest
+            target: i686-pc-windows-msvc
+            buildos: ""
+            buildarch: ""
+            windows: true
+            windows32: true
 
           # Linux x86
-          # - os: ubuntu-latest
-          #   target: i686-unknown-linux-gnu
-          #   buildos: ""
-          #   buildarch: ""
-          #   linux32: true
+          - os: ubuntu-24.04
+            target: i686-unknown-linux-gnu
+            buildos: ""
+            buildarch: ""
+            linux32: true
 
           # Android x86
           # - os: ubuntu-latest
@@ -86,8 +87,6 @@ jobs:
 
     continue-on-error: >-
       ${{
-        matrix.target == 'i686-pc-windows-msvc' ||
-        matrix.target == 'i686-unknown-linux-gnu' ||
         matrix.target == 'i686-linux-android'
       }}
 
@@ -102,16 +101,111 @@ jobs:
         with:
           toolchain: "1.99.1"
           targets: ${{ matrix.target }}
+      
+      - name: Cache Rust project
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust -> rust/target
+          shared-key: ${{ matrix.target }}
+          cache-on-failure: true
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+
+      - name: Setup NASM
+        if: matrix.windows32
+        uses: ilammy/setup-nasm@v1
+
+      - name: Setup Mozilla Build Tools 4.0
+        if: matrix.windows32
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $url = "https://github.com/servo/servo-build-deps/releases/download/msvc-deps/moztools-4.0.zip"
+          $archive = "$env:RUNNER_TEMP\moztools-4.0.zip"
+          $destination = "$env:RUNNER_TEMP\moztools-4.0"
+
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $destination -Force
+
+          $moztools = Join-Path $destination "moztools-4.0"
+
+          if (!(Test-Path $moztools)) {
+            throw "moztools-4.0 directory not found"
+          }
+
+          "MOZTOOLS_PATH=$moztools" >> $env:GITHUB_ENV
+          "$moztools\bin" >> $env:GITHUB_PATH
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux' && !matrix.android
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            pkg-config \
-            libfontconfig1-dev \
-            ${{ matrix.linux32 && 'gcc-multilib' || '' }}
+          set -euo pipefail
+
+          if [[ "${{ matrix.linux32 }}" == "true" ]]; then
+            sudo dpkg --add-architecture i386
+            sudo apt-get update
+
+            sudo apt-get install -y \
+              gcc-multilib \
+              g++-multilib \
+              libc6-dev-i386 \
+              binutils-i686-linux-gnu \
+              libfontconfig1-dev:i386 \
+              pkg-config \
+              llvm-19 \
+              clang-19 \
+              libclang-19-dev
+
+            sudo ln -sf /usr/bin/i686-linux-gnu-ar /usr/local/bin/i686-unknown-linux-gnu-ar
+            sudo ln -sf /usr/bin/i686-linux-gnu-ranlib /usr/local/bin/i686-unknown-linux-gnu-ranlib
+            sudo ln -sf /usr/bin/i686-linux-gnu-strip /usr/local/bin/i686-unknown-linux-gnu-strip
+            sudo ln -sf /usr/bin/i686-linux-gnu-objdump /usr/local/bin/i686-unknown-linux-gnu-objdump
+            sudo ln -sf /usr/bin/i686-linux-gnu-objcopy /usr/local/bin/i686-unknown-linux-gnu-objcopy
+            sudo ln -sf /usr/bin/i686-linux-gnu-nm /usr/local/bin/i686-unknown-linux-gnu-nm
+            sudo ln -sf /usr/bin/i686-linux-gnu-as /usr/local/bin/i686-unknown-linux-gnu-as
+            sudo ln -sf /usr/bin/i686-linux-gnu-ld /usr/local/bin/i686-unknown-linux-gnu-ld
+          else
+            sudo apt-get update
+
+            sudo apt-get install -y \
+              build-essential \
+              pkg-config \
+              libfontconfig1-dev
+          fi
+
+      - name: Configure Linux i686
+        if: matrix.linux32
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "CC_i686_unknown_linux_gnu=gcc" >> "$GITHUB_ENV"
+          echo "CXX_i686_unknown_linux_gnu=g++" >> "$GITHUB_ENV"
+          echo "CFLAGS_i686_unknown_linux_gnu=-m32" >> "$GITHUB_ENV"
+          echo "CXXFLAGS_i686_unknown_linux_gnu=-m32" >> "$GITHUB_ENV"
+
+          echo "PKG_CONFIG_ALLOW_CROSS=1" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> "$GITHUB_ENV"
+
+          echo "BUILD_MOZJS_FROM_SOURCE=1" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=/usr/lib/llvm-19/lib" >> "$GITHUB_ENV"
+          echo "/usr/lib/llvm-19/bin" >> "$GITHUB_PATH"
+
+          export PATH="/usr/lib/llvm-19/bin:$PATH"
+
+          gcc -m32 -v
+          clang-19 --version
+          llvm-objdump --version
+
+          echo 'int main() { return 0; }' | gcc -m32 -x c - -o /tmp/test32
+          file /tmp/test32
 
       - name: Enable Windows long paths
         if: matrix.windows
@@ -119,6 +213,73 @@ jobs:
         run: |
           git config --global core.longpaths true
           echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+
+      - name: Configure MSVC x86 environment
+        if: matrix.windows32
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+
+          $vs = & $vswhere `
+            -latest `
+            -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+
+          if (!$vs) {
+            throw "Visual Studio with MSVC x86/x64 tools not found"
+          }
+
+          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvarsall.bat"
+
+          if (!(Test-Path $vcvars)) {
+            throw "vcvarsall.bat not found: $vcvars"
+          }
+
+          # Initialize MSVC x86 environment
+          $envDump = & cmd.exe /c "`"$vcvars`" x86 >nul && set"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to initialize MSVC x86 environment"
+          }
+
+          # Import environment variables from vcvarsall.bat
+          foreach ($line in $envDump) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              $name = $matches[1]
+              $value = $matches[2]
+
+              Set-Item -Path "Env:$name" -Value $value
+              "$name=$value" >> $env:GITHUB_ENV
+            }
+          }
+
+          # Use the real MSVC x86 linker explicitly.
+          # This avoids Git Bash resolving its own link.exe.
+          $msvcLink = Join-Path $env:VCToolsInstallDir "bin\Hostx64\x86"
+          $msvcLinkExe = Join-Path $msvcLink "link.exe"
+
+          if (!(Test-Path $msvcLinkExe)) {
+            throw "MSVC linker not found: $msvcLinkExe"
+          }
+
+          "CARGO_TARGET_I686_PC_WINDOWS_MSVC_LINKER=$msvcLinkExe" >> $env:GITHUB_ENV
+          "$msvcLink" >> $env:GITHUB_PATH
+
+          # Visual Studio LLVM tools, including libclang for bindgen
+          $llvm = Join-Path $vs "VC\Tools\Llvm\x64\bin"
+
+          if (!(Test-Path (Join-Path $llvm "libclang.dll"))) {
+            throw "Visual Studio LLVM not found: $llvm"
+          }
+
+          "LIBCLANG_PATH=$llvm" >> $env:GITHUB_ENV
+          "$llvm" >> $env:GITHUB_PATH
+
+          # Python and Mozilla JS build configuration
+          "PYTHON=$((Get-Command python).Source)" >> $env:GITHUB_ENV
+          "PYTHON3=$((Get-Command python).Source)" >> $env:GITHUB_ENV
+          "BUILD_MOZJS_FROM_SOURCE=1" >> $env:GITHUB_ENV
 
       # ---------- Android ----------
       - name: Install cargo-ndk
@@ -270,7 +431,6 @@ jobs:
 
   release:
     needs: build
-    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -282,18 +442,30 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Determine release tag
+        id: release
+        shell: bash
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$BRANCH_NAME" == "master" ]]; then
+            TAG_NAME="continuous"
+          else
+            TAG_NAME="continuous-${BRANCH_NAME//\//-}"
+          fi
+
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+
       - name: Remove old release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
         run: |
           set -euo pipefail
-
-          TAG_NAME="continuous"
-          TAG_TITLE="Multi-Arch Prebuilt Libraries"
-          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-          echo "TAG_TITLE=$TAG_TITLE" >> "$GITHUB_ENV"
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release delete "$TAG_NAME" --yes --cleanup-tag
@@ -304,12 +476,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
         run: |
           set -euo pipefail
           ls -lah dist
 
-          gh release create "$TAG_NAME" \
-            --title "$TAG_TITLE"
+          TAG_TITLE="Multi-Arch Prebuilt Libraries"
 
           shopt -s nullglob
           files=(dist/*)
@@ -318,5 +490,8 @@ jobs:
             echo "No artifacts found!"
             exit 1
           fi
+
+          gh release create "$TAG_NAME" \
+            --title "$TAG_TITLE"
 
           gh release upload "$TAG_NAME" "${files[@]}" --clobber
