@@ -176,6 +176,16 @@ impl Worker {
                     v.webview.load(url);
                 }
             }
+            Cmd::GoBack { id } => {
+                if let Some(v) = self.views.get(&id) {
+                    v.webview.go_back();
+                }
+            }
+            Cmd::GoForward { id } => {
+                if let Some(v) = self.views.get(&id) {
+                    v.webview.go_forward();
+                }
+            }
             Cmd::MouseMove { id, x, y } => {
                 self.input(id, InputEvent::MouseMove(MouseMoveEvent::new(point(x, y))));
             }

@@ -77,6 +77,12 @@ pub(crate) enum Cmd {
         id: u64,
         url: Url,
     },
+    GoBack {
+        id: u64,
+    },
+    GoForward {
+        id: u64,
+    },
     MouseMove {
         id: u64,
         x: f32,

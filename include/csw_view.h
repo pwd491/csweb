@@ -39,6 +39,8 @@ void       cs_web_destroy(ServoView *v);
 void       cs_web_set_visible(ServoView *v, bool visible);
 void       cs_web_resize(ServoView *v, uint32_t w, uint32_t h);
 void       cs_web_reload(ServoView *v);
+void       cs_web_go_back(ServoView *v);
+void       cs_web_go_forward(ServoView *v);
 void       cs_web_load_url(ServoView *v, const char *url);
 /* Returns 1 and fills `out` when a NEW frame was produced, 0 = nothing new,
    -1 = the view failed to start (destroy it). The view starts asynchronously. */

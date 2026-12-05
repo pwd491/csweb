@@ -184,6 +184,16 @@ pub extern "C" fn cs_web_load_url(view: *mut ServoView, url: *const c_char) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn cs_web_go_back(view: *mut ServoView) {
+    send(view, |id| Cmd::GoBack { id });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cs_web_go_forward(view: *mut ServoView) {
+    send(view, |id| Cmd::GoForward { id });
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn cs_web_acquire(view: *mut ServoView, out: *mut ServoViewFrame) -> i32 {
     // Called every frame on the engine thread: the place to deliver queued log messages.
     console::drain();
