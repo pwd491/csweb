@@ -188,8 +188,8 @@ jobs:
 
           echo "CC_i686_unknown_linux_gnu=gcc" >> "$GITHUB_ENV"
           echo "CXX_i686_unknown_linux_gnu=g++" >> "$GITHUB_ENV"
-          echo "CFLAGS_i686_unknown_linux_gnu=-m32" >> "$GITHUB_ENV"
-          echo "CXXFLAGS_i686_unknown_linux_gnu=-m32" >> "$GITHUB_ENV"
+          echo "CFLAGS_i686_unknown_linux_gnu=-m32 -g0" >> "$GITHUB_ENV"
+          echo "CXXFLAGS_i686_unknown_linux_gnu=-m32 -g0" >> "$GITHUB_ENV"
 
           echo "PKG_CONFIG_ALLOW_CROSS=1" >> "$GITHUB_ENV"
           echo "PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> "$GITHUB_ENV"
