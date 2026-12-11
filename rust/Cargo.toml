@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 libservo = {
     package = "servo",
     git = "https://github.com/pwd491/servo",
-    branch = "cs16client",
+    branch = "i686",
     features = ["baked-in-resources"]
 }
 dpi = "0.1.2"
@@ -19,9 +19,9 @@ url = "2.5.8"
 log = "0.4"
 
 [patch.crates-io]
-surfman = { git = "https://github.com/pwd491/surfman", branch = "cs16client" }
-mozjs = { git = "https://github.com/pwd491/mozjs", branch = "cs16client" }
-mozjs_sys = { git = "https://github.com/pwd491/mozjs", branch = "cs16client" }
+surfman = { git = "https://github.com/pwd491/surfman", branch = "i686" }
+mozjs = { git = "https://github.com/pwd491/mozjs", branch = "i686" }
+mozjs_sys = { git = "https://github.com/pwd491/mozjs", branch = "i686" }
 
 [profile.release]
 opt-level = 2
